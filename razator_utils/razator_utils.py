@@ -98,3 +98,86 @@ def discord_message(webhook_url, text):
         response.raise_for_status()
     except requests.exceptions.HTTPError as err:
         raise Exception(f"Failed to send Discord message: {err}")
+
+
+def send_email(recipients, subject, message, logger, attachments=None, is_html=False):
+    """
+    Sends an email using the SMTP settings from environment variables.
+
+    Required environment variables:
+        SMTP_HOST
+        SMTP_PORT
+        SMTP_USER
+        SMTP_TOKEN
+
+    Args:
+        recipients (str or list): The recipient(s) of the email.
+        subject (str): The subject of the email.
+        message (str): The main body of the email.
+        logger (logging.Logger): The logger to use for success/failure messages.
+        attachments (str, list, dict, or object, optional): File path(s) or objects to attach.
+        is_html (bool, optional): Whether the message should be sent as HTML. Defaults to False.
+    """
+    import os
+    import smtplib
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+    from email.mime.application import MIMEApplication
+
+    smtp_host = os.environ['SMTP_HOST']
+    smtp_port = int(os.environ['SMTP_PORT'])
+    smtp_user = os.environ['SMTP_USER']
+    smtp_token = os.environ['SMTP_TOKEN']
+
+    if isinstance(recipients, str):
+        recipients = [recipients]
+
+    msg = MIMEMultipart('alternative' if is_html else 'mixed')
+    msg['Subject'] = subject
+    msg['From'] = smtp_user
+    msg['To'] = ",".join(recipients)
+
+    if is_html:
+        part = MIMEText(message, 'html')
+    else:
+        part = MIMEText(message, 'plain')
+
+    msg.attach(part)
+
+    if attachments:
+        if not isinstance(attachments, (list, tuple)):
+            attachments = [attachments]
+
+        for attachment in attachments:
+            if isinstance(attachment, str) and os.path.isfile(attachment):
+                with open(attachment, "rb") as f:
+                    part = MIMEApplication(f.read(), Name=os.path.basename(attachment))
+                part['Content-Disposition'] = f'attachment; filename="{os.path.basename(attachment)}"'
+                msg.attach(part)
+            elif isinstance(attachment, dict) and 'filename' in attachment and 'content' in attachment:
+                part = MIMEApplication(attachment['content'], Name=attachment['filename'])
+                part['Content-Disposition'] = f'attachment; filename="{attachment["filename"]}"'
+                msg.attach(part)
+            elif hasattr(attachment, 'read'):
+                content = attachment.read()
+                filename = getattr(attachment, 'name', 'attachment')
+                filename = os.path.basename(filename)
+                part = MIMEApplication(content, Name=filename)
+                part['Content-Disposition'] = f'attachment; filename="{filename}"'
+                msg.attach(part)
+            else:
+                logger.warning(f"Unsupported attachment format: {attachment}")
+
+    try:
+        with smtplib.SMTP(smtp_host, smtp_port) as server:
+            server.ehlo()
+            if server.has_extn('STARTTLS'):
+                server.starttls()
+                server.ehlo()
+
+            if smtp_user and smtp_token:
+                server.login(smtp_user, smtp_token)
+            server.sendmail(smtp_user, recipients, msg.as_string())
+        logger.info(f"Email sent successfully to {recipients}.")
+    except Exception as e:
+        logger.exception(f"Failed to send email to {recipients}: {e}")

@@ -151,3 +151,59 @@ def test_redirect_stdout_to_logger():
 
     mock_logger.info.assert_any_call("Test message 1")
     mock_logger.info.assert_any_call("Test message 2")
+
+
+def test_send_email():
+    from razator_utils.razator_utils import send_email
+    from unittest.mock import patch, MagicMock
+    import os
+
+    mock_logger = MagicMock()
+
+    mock_env = {
+        'SMTP_HOST': 'smtp.example.com',
+        'SMTP_PORT': '587',
+        'SMTP_USER': 'user@example.com',
+        'SMTP_TOKEN': 'secret'
+    }
+
+    with patch.dict(os.environ, mock_env), \
+         patch('smtplib.SMTP') as mock_smtp:
+
+        mock_server = mock_smtp.return_value.__enter__.return_value
+        mock_server.has_extn.return_value = True
+
+        send_email(
+            recipients='test@example.com',
+            subject='Test Subject',
+            message='Test Message',
+            logger=mock_logger
+        )
+
+        mock_server.ehlo.assert_called()
+        mock_server.starttls.assert_called()
+        mock_server.login.assert_called_with('user@example.com', 'secret')
+        mock_server.sendmail.assert_called()
+
+        args, kwargs = mock_server.sendmail.call_args
+        assert args[0] == 'user@example.com'
+        assert args[1] == ['test@example.com']
+        assert 'Test Message' in args[2]
+
+        mock_logger.info.assert_called_with("Email sent successfully to ['test@example.com'].")
+
+    # Test error handling
+    with patch.dict(os.environ, mock_env), \
+         patch('smtplib.SMTP') as mock_smtp:
+
+        mock_server = mock_smtp.return_value.__enter__.return_value
+        mock_server.login.side_effect = Exception("Auth failed")
+
+        send_email(
+            recipients=['test1@example.com', 'test2@example.com'],
+            subject='Test Subject',
+            message='Test Message',
+            logger=mock_logger
+        )
+
+        assert mock_logger.exception.called

@@ -10,7 +10,11 @@ from razator_utils.razator_utils import (
     flatten_dict,
     get_chrome_major_version,
     discord_message,
+    send_email,
 )
 from razator_utils import log
 
-__all__ = ['batchify', 'camel_to_snake', 'log', 'flatten_dict', 'get_chrome_major_version', 'discord_message']
+__all__ = [
+    'batchify', 'camel_to_snake', 'log', 'flatten_dict', 'get_chrome_major_version', 
+    'discord_message', 'send_email'
+]
