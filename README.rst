@@ -32,6 +32,7 @@ Features
 * ``flatten_dict`` - take a nested dictionary and make it a single level dictionary
 * ``get_chrome_major_version`` - get the major version of the installed chrome browser
 * ``discord_message`` - send a message to a discord webhook
+* ``send_email`` - send an email using SMTP
 
 Credits
 -------
